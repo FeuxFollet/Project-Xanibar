@@ -61,6 +61,12 @@ export default function App() {
   const toggle = (id: number) =>
     setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
 
+  const setFilter = (id: number, patch: Filter) =>
+    setF((p) => ({ ...p, [id]: { ...p[id], ...patch } }))
+
+  const canApply = tagId !== 0 && val.trim() !== ''
+  const apply = () => run(async () => { await window.api.setTag(ids, tagId, val); setVal(''); await refresh() })
+
   const tagLine = (i: ImageItem) => i.tags.map((x) => x.value).join(', ')
 
   return (
@@ -104,7 +110,7 @@ export default function App() {
               <div className="filters">
                 {tags.map((t) => t.type === 'text' ? (
                   <select key={t.id} value={f[t.id]?.v ?? ''}
-                    onChange={(e) => setF((p) => ({ ...p, [t.id]: { ...p[t.id], v: e.target.value } }))}>
+                    onChange={(e) => setFilter(t.id, { v: e.target.value })}>
                     <option value="">{t.name}: any</option>
                     {known(t.id).map((v) => <option key={v}>{v}</option>)}
                   </select>
@@ -112,9 +118,9 @@ export default function App() {
                   <span key={t.id} className="range">
                     {t.name}
                     <input placeholder="from" value={f[t.id]?.min ?? ''}
-                      onChange={(e) => setF((p) => ({ ...p, [t.id]: { ...p[t.id], min: e.target.value } }))} />
+                      onChange={(e) => setFilter(t.id, { min: e.target.value })} />
                     <input placeholder="to" value={f[t.id]?.max ?? ''}
-                      onChange={(e) => setF((p) => ({ ...p, [t.id]: { ...p[t.id], max: e.target.value } }))} />
+                      onChange={(e) => setFilter(t.id, { max: e.target.value })} />
                   </span>
                 ))}
               </div>
@@ -156,10 +162,9 @@ export default function App() {
                     </select>
                     <input list="vals" value={val} placeholder={activeTag?.type === 'number' ? 'Number, e.g. 1998' : 'Value, e.g. Mazda'}
                       onChange={(e) => setVal(e.target.value)}
-                      onKeyDown={(e) => e.key === 'Enter' && document.getElementById('apply')?.click()} />
+                      onKeyDown={(e) => e.key === 'Enter' && canApply && apply()} />
                     <datalist id="vals">{activeTag && known(activeTag.id).map((v) => <option key={v} value={v} />)}</datalist>
-                    <button id="apply" className="primary" disabled={!tagId || !val.trim()}
-                      onClick={() => run(async () => { await window.api.setTag(ids, tagId, val); setVal(''); await refresh() })}>
+                    <button className="primary" disabled={!canApply} onClick={apply}>
                       Add to {sel.size} {sel.size === 1 ? 'image' : 'images'}
                     </button>
                   </div>

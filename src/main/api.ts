@@ -12,6 +12,8 @@ interface Meta { version: 1; tags: { name: string; type: TagType }[]; images: Re
 interface Entry { id: number; name: string; path: string }
 interface Loaded { files: string[]; meta: Meta }
 
+const byText = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' })
+
 const listFile = () => join(app.getPath('userData'), 'galleries.json')
 let entries: Entry[] = []
 try { entries = JSON.parse(readFileSync(listFile(), 'utf8')) } catch { entries = [] }
@@ -107,7 +109,7 @@ export function imagePath(id: number): string | null {
 export const api = {
   listGalleries(): Gallery[] {
     return entries.map((e) => ({ ...e, count: get(e.id).files.length }))
-      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+      .sort((a, b) => byText(a.name, b.name))
   },
 
   async addGallery(): Promise<number | null> {
@@ -141,12 +143,12 @@ export const api = {
       filename: basename(rel),
       tags: Object.entries(meta.images[rel] ?? {}).filter(([n]) => known.has(n))
         .flatMap(([n, vs]) => vs.map((v) => ({ tagId: tagId(gid, n), value: String(v) })))
-    })).sort((a, b) => a.filename.localeCompare(b.filename, undefined, { sensitivity: 'base' }))
+    })).sort((a, b) => byText(a.filename, b.filename))
   },
 
   listTags(gid: number): Tag[] {
     return get(gid).meta.tags.map((t) => ({ id: tagId(gid, t.name), name: t.name, type: t.type }))
-      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+      .sort((a, b) => byText(a.name, b.name))
   },
 
   createTag(gid: number, name: string, type: TagType): void {

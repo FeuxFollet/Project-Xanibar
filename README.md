@@ -1,6 +1,6 @@
 # Xanibar
 
-Step 1: tagged image gallery. Requires Node 20+ on Windows.
+Step 1: tagged image gallery. Requires Windows and Node 20.19+ (or 22.12+).
 
     npm install
     npm run dev
