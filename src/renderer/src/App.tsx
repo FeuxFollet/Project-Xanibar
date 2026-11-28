@@ -1,0 +1,198 @@
+import { useCallback, useEffect, useState } from 'react'
+import type { Gallery, ImageItem, Tag, TagType } from '../../shared/types'
+
+type Filter = { v?: string; min?: string; max?: string }
+
+const byNumber = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true })
+
+export default function App() {
+  const [galleries, setGalleries] = useState<Gallery[]>([])
+  const [gid, setGid] = useState<number | null>(null)
+  const [images, setImages] = useState<ImageItem[]>([])
+  const [tags, setTags] = useState<Tag[]>([])
+  const [sel, setSel] = useState<Set<number>>(new Set())
+  const [f, setF] = useState<Record<number, Filter>>({})
+  const [newName, setNewName] = useState('')
+  const [newType, setNewType] = useState<TagType>('text')
+  const [tagId, setTagId] = useState(0)
+  const [val, setVal] = useState('')
+
+  const gallery = galleries.find((g) => g.id === gid)
+
+  const run = async (fn: () => Promise<unknown>) => {
+    try { await fn() } catch (e) {
+      alert(String((e as Error).message ?? e).replace(/^Error invoking remote method '\w+': (Error: )?/, ''))
+    }
+  }
+
+  const refresh = useCallback(async () => {
+    setGalleries(await window.api.listGalleries())
+    if (gid != null) {
+      setImages(await window.api.listImages(gid))
+      setTags(await window.api.listTags(gid))
+    }
+  }, [gid])
+
+  useEffect(() => { setSel(new Set()); setF({}); setImages([]); setTags([]); setTagId(0) }, [gid])
+  useEffect(() => { refresh() }, [refresh])
+
+  const known = (id: number) =>
+    [...new Set(images.flatMap((i) => i.tags.filter((x) => x.tagId === id).map((x) => x.value)))].sort(byNumber)
+
+  const shown = images.filter((img) =>
+    tags.every((t) => {
+      const q = f[t.id]
+      if (!q) return true
+      const vals = img.tags.filter((x) => x.tagId === t.id).map((x) => x.value)
+      if (t.type === 'text') return !q.v || vals.includes(q.v)
+      const lo = q.min?.trim(), hi = q.max?.trim()
+      if (!lo && !hi) return true
+      return vals.some((x) => (!lo || Number(x) >= Number(lo)) && (!hi || Number(x) <= Number(hi)))
+    })
+  )
+
+  const selected = images.filter((i) => sel.has(i.id))
+  const ids = [...sel]
+  const applied = tags.flatMap((t) =>
+    [...new Set(selected.flatMap((i) => i.tags.filter((x) => x.tagId === t.id).map((x) => x.value)))].map((v) => ({ t, v }))
+  )
+  const activeTag = tags.find((t) => t.id === tagId)
+
+  const toggle = (id: number) =>
+    setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
+
+  const tagLine = (i: ImageItem) => i.tags.map((x) => x.value).join(', ')
+
+  return (
+    <div className="app">
+      <aside className="side">
+        <h1>Galleries</h1>
+        <button className="primary" onClick={() => run(async () => {
+          const id = await window.api.addGallery(); await refresh(); if (id) setGid(id)
+        })}>Add folder</button>
+        <ul className="galleries">
+          {galleries.map((g) => (
+            <li key={g.id} className={g.id === gid ? 'on' : ''} onClick={() => setGid(g.id)} title={g.path}>
+              <span>{g.name}</span><small>{g.count}</small>
+            </li>
+          ))}
+        </ul>
+        {gallery && (
+          <div className="row">
+            <button onClick={() => run(async () => { await window.api.rescanGallery(gallery.id); await refresh() })}>Rescan</button>
+            <button className="danger" onClick={() => {
+              if (confirm(`Remove "${gallery.name}" from Xanibar? Your image files are not deleted.`))
+                run(async () => { await window.api.removeGallery(gallery.id); setGid(null); await refresh() })
+            }}>Remove</button>
+          </div>
+        )}
+      </aside>
+
+      <main className="main">
+        {!gallery ? (
+          <div className="empty">Add a folder to start your first gallery.</div>
+        ) : (
+          <>
+            <div className="bar">
+              <strong>{gallery.name}</strong>
+              <span className="muted">{shown.length} of {images.length} images</span>
+              <span className="grow" />
+              <button onClick={() => setSel(new Set(shown.map((i) => i.id)))}>Select all shown</button>
+              <button onClick={() => setSel(new Set())} disabled={!sel.size}>Clear selection</button>
+            </div>
+            {tags.length > 0 && (
+              <div className="filters">
+                {tags.map((t) => t.type === 'text' ? (
+                  <select key={t.id} value={f[t.id]?.v ?? ''}
+                    onChange={(e) => setF((p) => ({ ...p, [t.id]: { ...p[t.id], v: e.target.value } }))}>
+                    <option value="">{t.name}: any</option>
+                    {known(t.id).map((v) => <option key={v}>{v}</option>)}
+                  </select>
+                ) : (
+                  <span key={t.id} className="range">
+                    {t.name}
+                    <input placeholder="from" value={f[t.id]?.min ?? ''}
+                      onChange={(e) => setF((p) => ({ ...p, [t.id]: { ...p[t.id], min: e.target.value } }))} />
+                    <input placeholder="to" value={f[t.id]?.max ?? ''}
+                      onChange={(e) => setF((p) => ({ ...p, [t.id]: { ...p[t.id], max: e.target.value } }))} />
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="grid">
+              {shown.map((i) => (
+                <div key={i.id} className={'card' + (sel.has(i.id) ? ' sel' : '')} onClick={() => toggle(i.id)}>
+                  <img src={`xan://thumb/${i.id}`} loading="lazy" decoding="async" alt={i.filename} />
+                  <div className="cap"><span>{i.filename}</span><small>{tagLine(i)}</small></div>
+                </div>
+              ))}
+              {!shown.length && <div className="empty">{images.length ? 'No images match these filters.' : 'No images found in this folder. Rescan after adding photos.'}</div>}
+            </div>
+          </>
+        )}
+      </main>
+
+      <aside className="side right">
+        {gallery && (
+          <>
+            <h2>Tags on selection</h2>
+            {!sel.size ? <p className="muted">Click images to select them.</p> : (
+              <>
+                <p className="muted">{sel.size} selected</p>
+                <div className="chips">
+                  {applied.map(({ t, v }) => (
+                    <span key={t.id + v} className="chip">
+                      {t.name}: {v}
+                      <button title="Remove from selection"
+                        onClick={() => run(async () => { await window.api.removeTag(ids, t.id, v); await refresh() })}>×</button>
+                    </span>
+                  ))}
+                </div>
+                {tags.length ? (
+                  <div className="form">
+                    <select value={tagId} onChange={(e) => setTagId(Number(e.target.value))}>
+                      <option value={0}>Choose a tag</option>
+                      {tags.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                    </select>
+                    <input list="vals" value={val} placeholder={activeTag?.type === 'number' ? 'Number, e.g. 1998' : 'Value, e.g. Mazda'}
+                      onChange={(e) => setVal(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && document.getElementById('apply')?.click()} />
+                    <datalist id="vals">{activeTag && known(activeTag.id).map((v) => <option key={v} value={v} />)}</datalist>
+                    <button id="apply" className="primary" disabled={!tagId || !val.trim()}
+                      onClick={() => run(async () => { await window.api.setTag(ids, tagId, val); setVal(''); await refresh() })}>
+                      Add to {sel.size} {sel.size === 1 ? 'image' : 'images'}
+                    </button>
+                  </div>
+                ) : <p className="muted">Create a tag below first.</p>}
+              </>
+            )}
+
+            <h2>Gallery tags</h2>
+            <ul className="taglist">
+              {tags.map((t) => (
+                <li key={t.id}>
+                  <span>{t.name}</span><small>{t.type}</small>
+                  <button title="Delete tag" onClick={() => {
+                    if (confirm(`Delete the tag "${t.name}" and all its values?`))
+                      run(async () => { await window.api.deleteTag(t.id); await refresh() })
+                  }}>×</button>
+                </li>
+              ))}
+            </ul>
+            <div className="form">
+              <input value={newName} placeholder="Tag name, e.g. Manufacturer" onChange={(e) => setNewName(e.target.value)} />
+              <select value={newType} onChange={(e) => setNewType(e.target.value as TagType)}>
+                <option value="text">Text values</option>
+                <option value="number">Number values</option>
+              </select>
+              <button disabled={!newName.trim()}
+                onClick={() => run(async () => { await window.api.createTag(gallery.id, newName, newType); setNewName(''); await refresh() })}>
+                Create tag
+              </button>
+            </div>
+          </>
+        )}
+      </aside>
+    </div>
+  )
+}
