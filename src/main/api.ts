@@ -1,6 +1,7 @@
 import { app, dialog } from 'electron'
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'fs'
 import { basename, extname, join, relative, sep } from 'path'
+import { DEFAULT_TAG_COLOR } from '../shared/types'
 import type { Gallery, ImageItem, Tag, TagType } from '../shared/types'
 
 // Tags live in <gallery folder>/xanibar-tags.json. Xanibar itself only remembers the list of folders.
@@ -8,11 +9,14 @@ const TAG_FILE = 'xanibar-tags.json'
 const EXT = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.avif'])
 
 type Value = string | number
-interface Meta { version: 1; tags: { name: string; type: TagType }[]; images: Record<string, Record<string, Value[]>> }
+interface Meta { version: 1; tags: { name: string; type: TagType; color?: string }[]; images: Record<string, Record<string, Value[]>> }
 interface Entry { id: number; name: string; path: string }
 interface Loaded { files: string[]; meta: Meta }
 
 const byText = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' })
+
+const colorOr = (c: unknown): string =>
+  typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : DEFAULT_TAG_COLOR
 
 const listFile = () => join(app.getPath('userData'), 'galleries.json')
 let entries: Entry[] = []
@@ -147,17 +151,17 @@ export const api = {
   },
 
   listTags(gid: number): Tag[] {
-    return get(gid).meta.tags.map((t) => ({ id: tagId(gid, t.name), name: t.name, type: t.type }))
+    return get(gid).meta.tags.map((t) => ({ id: tagId(gid, t.name), name: t.name, type: t.type, color: colorOr(t.color) }))
       .sort((a, b) => byText(a.name, b.name))
   },
 
-  createTag(gid: number, name: string, type: TagType): void {
+  createTag(gid: number, name: string, type: TagType, color?: string): void {
     const n = name.trim()
     if (!n) throw new Error('Enter a tag name.')
     const { meta } = get(gid)
     if (meta.tags.some((t) => t.name.toLowerCase() === n.toLowerCase()))
       throw new Error(`A tag named "${n}" already exists in this gallery.`)
-    meta.tags.push({ name: n, type })
+    meta.tags.push({ name: n, type, color: colorOr(color) })
     save(gid)
   },
 

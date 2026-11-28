@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
+import { DEFAULT_TAG_COLOR, TAG_COLORS } from '../../shared/types'
 import type { Gallery, ImageItem, Tag, TagType } from '../../shared/types'
 
 type Filter = { v?: string; min?: string; max?: string }
+
+// Scales a #rrggbb color toward black. 1 = unchanged, 0 = black.
+const shade = (hex: string, k: number) =>
+  '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('')
 
 const byNumber = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true })
 
@@ -14,6 +19,8 @@ export default function App() {
   const [f, setF] = useState<Record<number, Filter>>({})
   const [newName, setNewName] = useState('')
   const [newType, setNewType] = useState<TagType>('text')
+  const [newColor, setNewColor] = useState(DEFAULT_TAG_COLOR)
+  const [pickerOpen, setPickerOpen] = useState(false)
   const [tagId, setTagId] = useState(0)
   const [val, setVal] = useState('')
 
@@ -57,6 +64,7 @@ export default function App() {
     [...new Set(selected.flatMap((i) => i.tags.filter((x) => x.tagId === t.id).map((x) => x.value)))].map((v) => ({ t, v }))
   )
   const activeTag = tags.find((t) => t.id === tagId)
+  const colorOf = new Map(tags.map((t) => [t.id, t.color]))
 
   const toggle = (id: number) =>
     setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
@@ -67,7 +75,11 @@ export default function App() {
   const canApply = tagId !== 0 && val.trim() !== ''
   const apply = () => run(async () => { await window.api.setTag(ids, tagId, val); setVal(''); await refresh() })
 
-  const tagLine = (i: ImageItem) => i.tags.map((x) => x.value).join(', ')
+  const tagLine = (i: ImageItem) =>
+    i.tags.map((x, n) => (
+      // Image Tag Description Sub-color brightness
+      <span key={n} style={{ color: shade(colorOf.get(x.tagId) ?? DEFAULT_TAG_COLOR, 0.55) }}>{x.value}{n < i.tags.length - 1 ? ', ' : ''}</span>
+    ))
 
   return (
     <div className="app">
@@ -109,13 +121,17 @@ export default function App() {
             {tags.length > 0 && (
               <div className="filters">
                 {tags.map((t) => t.type === 'text' ? (
-                  <select key={t.id} value={f[t.id]?.v ?? ''}
+                  <span key={t.id} className="fil">
+                    <i className="dot" style={{ background: t.color }} />
+                    <select value={f[t.id]?.v ?? ''}
                     onChange={(e) => setFilter(t.id, { v: e.target.value })}>
                     <option value="">{t.name}: any</option>
                     {known(t.id).map((v) => <option key={v}>{v}</option>)}
-                  </select>
+                    </select>
+                  </span>
                 ) : (
                   <span key={t.id} className="range">
+                    <i className="dot" style={{ background: t.color }} />
                     {t.name}
                     <input placeholder="from" value={f[t.id]?.min ?? ''}
                       onChange={(e) => setFilter(t.id, { min: e.target.value })} />
@@ -160,7 +176,7 @@ export default function App() {
                       <option value={0}>Choose a tag</option>
                       {tags.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                     </select>
-                    <input list="vals" value={val} placeholder={activeTag?.type === 'number' ? 'Number, e.g. 1998' : 'Value, e.g. Mazda'}
+                    <input list="vals" value={val} placeholder={'Type your Value'}
                       onChange={(e) => setVal(e.target.value)}
                       onKeyDown={(e) => e.key === 'Enter' && canApply && apply()} />
                     <datalist id="vals">{activeTag && known(activeTag.id).map((v) => <option key={v} value={v} />)}</datalist>
@@ -173,25 +189,44 @@ export default function App() {
             )}
 
             <h2>Gallery tags</h2>
-            <ul className="taglist">
+            <div className="tagbox">
+              {!tags.length && <p className="muted">No tags yet.</p>}
               {tags.map((t) => (
-                <li key={t.id}>
-                  <span>{t.name}</span><small>{t.type}</small>
+                <div key={t.id} className="pill">
+                  <i className="dot" style={{ background: t.color }} />
+                  <span className="name">{t.name}</span>
+                  <small>{t.type}</small>
                   <button title="Delete tag" onClick={() => {
                     if (confirm(`Delete the tag "${t.name}" and all its values?`))
                       run(async () => { await window.api.deleteTag(t.id); await refresh() })
                   }}>×</button>
-                </li>
+                </div>
               ))}
-            </ul>
+            </div>
             <div className="form">
-              <input value={newName} placeholder="Tag name, e.g. Manufacturer" onChange={(e) => setNewName(e.target.value)} />
+              <div className="name-row">
+                <input value={newName} placeholder="Tag name" onChange={(e) => setNewName(e.target.value)} />
+                <button type="button" className="swatch" title="Tag color" style={{ background: newColor }}
+                  onClick={() => setPickerOpen((o) => !o)} />
+                {pickerOpen && (
+                  <>
+                    <div className="backdrop" onClick={() => setPickerOpen(false)} />
+                    <div className="palette">
+                      {TAG_COLORS.map((c) => (
+                        <button key={c} type="button" title={c} style={{ background: c }}
+                          className={'swatch' + (c === newColor ? ' on' : '')}
+                          onClick={() => { setNewColor(c); setPickerOpen(false) }} />
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
               <select value={newType} onChange={(e) => setNewType(e.target.value as TagType)}>
                 <option value="text">Text values</option>
                 <option value="number">Number values</option>
               </select>
               <button disabled={!newName.trim()}
-                onClick={() => run(async () => { await window.api.createTag(gallery.id, newName, newType); setNewName(''); await refresh() })}>
+                onClick={() => run(async () => { await window.api.createTag(gallery.id, newName, newType, newColor); setNewName(''); setNewColor(DEFAULT_TAG_COLOR); await refresh() })}>
                 Create tag
               </button>
             </div>
