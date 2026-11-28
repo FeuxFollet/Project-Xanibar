@@ -122,7 +122,7 @@ export default function App() {
             <div className="grid">
               {shown.map((i) => (
                 <div key={i.id} className={'card' + (sel.has(i.id) ? ' sel' : '')} onClick={() => toggle(i.id)}>
-                  <img src={`xan://thumb/${i.id}`} loading="lazy" decoding="async" alt={i.filename} />
+                  <div className="thumb"><img src={`xan://thumb/${i.id}`} loading="lazy" decoding="async" alt={i.filename} /></div>
                   <div className="cap"><span>{i.filename}</span><small>{tagLine(i)}</small></div>
                 </div>
               ))}
