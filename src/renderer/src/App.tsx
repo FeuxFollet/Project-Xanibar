@@ -120,23 +120,22 @@ export default function App() {
             </div>
             {tags.length > 0 && (
               <div className="filters">
-                {tags.map((t) => t.type === 'text' ? (
+                {tags.map((t) => (
                   <span key={t.id} className="fil">
-                    <i className="dot" style={{ background: t.color }} />
-                    <select value={f[t.id]?.v ?? ''}
-                    onChange={(e) => setFilter(t.id, { v: e.target.value })}>
-                    <option value="">{t.name}: any</option>
-                    {known(t.id).map((v) => <option key={v}>{v}</option>)}
-                    </select>
-                  </span>
-                ) : (
-                  <span key={t.id} className="range">
-                    <i className="dot" style={{ background: t.color }} />
-                    {t.name}
-                    <input placeholder="from" value={f[t.id]?.min ?? ''}
-                      onChange={(e) => setFilter(t.id, { min: e.target.value })} />
-                    <input placeholder="to" value={f[t.id]?.max ?? ''}
-                      onChange={(e) => setFilter(t.id, { max: e.target.value })} />
+                    <span className="lbl"><i className="dot" style={{ background: t.color }} />{t.name}</span>
+                    {t.type === 'text' ? (
+                      <select value={f[t.id]?.v ?? ''} onChange={(e) => setFilter(t.id, { v: e.target.value })}>
+                        <option value="">Any</option>
+                        {known(t.id).map((v) => <option key={v}>{v}</option>)}
+                      </select>
+                    ) : (
+                      <>
+                        <input placeholder="from" value={f[t.id]?.min ?? ''}
+                          onChange={(e) => setFilter(t.id, { min: e.target.value })} />
+                        <input placeholder="to" value={f[t.id]?.max ?? ''}
+                          onChange={(e) => setFilter(t.id, { max: e.target.value })} />
+                      </>
+                    )}
                   </span>
                 ))}
               </div>
