@@ -23,6 +23,8 @@ export default function App() {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [tagId, setTagId] = useState(0)
   const [val, setVal] = useState('')
+  const [dragId, setDragId] = useState<number | null>(null)
+  const [mark, setMark] = useState<{ id: number; after: boolean } | null>(null)
 
   const gallery = galleries.find((g) => g.id === gid)
 
@@ -71,6 +73,28 @@ export default function App() {
 
   const setFilter = (id: number, patch: Filter) =>
     setF((p) => ({ ...p, [id]: { ...p[id], ...patch } }))
+
+  // Shows an insertion bar on the left or right half of the pill under the cursor.
+  const dragOver = (e: React.DragEvent<HTMLDivElement>, overId: number) => {
+    e.preventDefault()
+    if (dragId == null || dragId === overId) return setMark(null)
+    const r = e.currentTarget.getBoundingClientRect()
+    const after = e.clientX > r.left + r.width / 2
+    setMark((m) => (m && m.id === overId && m.after === after ? m : { id: overId, after }))
+  }
+
+  // Dropping saves the new order; filters and image labels follow it.
+  const drop = () => {
+    const dragged = tags.find((x) => x.id === dragId)
+    if (dragged && mark && gallery) {
+      const rest = tags.filter((x) => x.id !== dragId)
+      const at = rest.findIndex((x) => x.id === mark.id) + (mark.after ? 1 : 0)
+      const next = [...rest.slice(0, at), dragged, ...rest.slice(at)]
+      setTags(next)
+      run(async () => { await window.api.reorderTags(gallery.id, next.map((x) => x.id)); await refresh() })
+    }
+    setDragId(null); setMark(null)
+  }
 
   const canApply = tagId !== 0 && val.trim() !== ''
   const apply = () => run(async () => { await window.api.setTag(ids, tagId, val); setVal(''); await refresh() })
@@ -188,10 +212,17 @@ export default function App() {
             )}
 
             <h2>Gallery tags</h2>
+            {tags.length > 1 && <p className="muted hint">Drag to reorder. Filters and image labels follow this order.</p>}
             <div className="tagbox">
               {!tags.length && <p className="muted">No tags yet.</p>}
               {tags.map((t) => (
-                <div key={t.id} className="pill">
+                <div key={t.id} draggable
+                  className={'pill' + (dragId === t.id ? ' dragging' : '') + (mark?.id === t.id ? (mark.after ? ' mark-after' : ' mark-before') : '')}
+                  onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; setDragId(t.id) }}
+                  onDragOver={(e) => dragOver(e, t.id)}
+                  onDrop={(e) => { e.preventDefault(); drop() }}
+                  onDragEnd={() => { setDragId(null); setMark(null) }}>
+                  <span className="grip" title="Drag to reorder">⋮⋮</span>
                   <i className="dot" style={{ background: t.color }} />
                   <span className="name">{t.name}</span>
                   <small>{t.type}</small>

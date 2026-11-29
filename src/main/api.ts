@@ -141,18 +141,26 @@ export const api = {
 
   listImages(gid: number): ImageItem[] {
     const { files, meta } = get(gid)
-    const known = new Set(meta.tags.map((t) => t.name))
     return files.map((rel) => ({
       id: imageId(gid, rel),
       filename: basename(rel),
-      tags: Object.entries(meta.images[rel] ?? {}).filter(([n]) => known.has(n))
-        .flatMap(([n, vs]) => vs.map((v) => ({ tagId: tagId(gid, n), value: String(v) })))
+      // Values follow the tag order chosen in the gallery tag list.
+      tags: meta.tags.flatMap((t) => (meta.images[rel]?.[t.name] ?? [])
+        .map((v) => ({ tagId: tagId(gid, t.name), value: String(v) })))
     })).sort((a, b) => byText(a.filename, b.filename))
   },
 
   listTags(gid: number): Tag[] {
     return get(gid).meta.tags.map((t) => ({ id: tagId(gid, t.name), name: t.name, type: t.type, color: colorOr(t.color) }))
-      .sort((a, b) => byText(a.name, b.name))
+  },
+
+  // The order of meta.tags is the order shown everywhere, so it is saved as-is.
+  reorderTags(gid: number, ids: number[]): void {
+    const { meta } = get(gid)
+    const order = ids.map((id) => tagRef.get(id)?.name)
+    const rank = (name: string) => { const i = order.indexOf(name); return i < 0 ? order.length : i }
+    meta.tags.sort((a, b) => rank(a.name) - rank(b.name))
+    save(gid)
   },
 
   createTag(gid: number, name: string, type: TagType, color?: string): void {

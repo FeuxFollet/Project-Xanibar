@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 
 const names = [
   'listGalleries', 'addGallery', 'rescanGallery', 'removeGallery',
-  'listImages', 'listTags', 'createTag', 'deleteTag', 'setTag', 'removeTag'
+  'listImages', 'listTags', 'reorderTags', 'createTag', 'deleteTag', 'setTag', 'removeTag'
 ]
 
 contextBridge.exposeInMainWorld(

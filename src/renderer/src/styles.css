@@ -58,8 +58,13 @@ button.danger:hover { border-color: var(--danger); color: var(--danger); }
 .tagbox { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; padding: 8px; margin-bottom: 12px;
   background: var(--bg); border: 1px solid var(--line); border-radius: 8px; max-height: 200px; overflow-y: auto; }
 .tagbox p { margin: 4px; }
-.pill { display: flex; align-items: center; gap: 5px; padding: 3px 4px 3px 10px; max-width: 100%;
+.pill { display: flex; align-items: center; gap: 5px; padding: 3px 4px 3px 10px; max-width: 100%; cursor: grab;
   background: var(--raised); border: 1px solid var(--line); border-radius: 999px; }
+.pill.dragging { opacity: .4; }
+.pill.mark-before { box-shadow: -3px 0 0 var(--accent); }
+.pill.mark-after { box-shadow: 3px 0 0 var(--accent); }
+.grip { color: var(--muted); font-size: 11px; letter-spacing: -2px; user-select: none; }
+.hint { margin: 0 0 8px; font-size: 12px; }
 .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .pill .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name-row { position: relative; display: flex; gap: 8px; align-items: center; }
